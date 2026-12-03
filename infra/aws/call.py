@@ -7,7 +7,8 @@ with AWS credentials (SigV4), so a plain curl gets 403.
 Credentials come from wherever the AWS CLI finds them (environment,
 ~/.aws/credentials, an SSO profile via AWS_PROFILE). The identity needs
 lambda:InvokeFunctionUrl and lambda:InvokeFunction on the function; an admin
-user has both. Needs botocore (pip install botocore).
+user has both. Needs botocore, with the crt extra for `aws login` sign-ins:
+pip install "botocore[crt]".
 """
 
 from __future__ import annotations

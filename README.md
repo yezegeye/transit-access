@@ -292,10 +292,11 @@ released by [`.github/workflows/ml.yml`](.github/workflows/ml.yml): tests,
 then training with accuracy and fairness gates, then deploy and a smoke test
 against the live URL.
 
-**URL:** not deployed yet (see [Deploying](#deploying)). The URL is
-private: it only answers requests signed with credentials from the AWS
-account (anyone else gets 403 before the code runs, so strangers can't run
-up a bill). Call it with the signing helper, using your AWS CLI login:
+**URL:** https://h7ycqamlqiktq7i6actgtmtvo40ahuld.lambda-url.us-east-2.on.aws/
+(AWS Lambda, us-east-2). The URL is private: it only answers requests
+signed with credentials from the AWS account (anyone else gets 403 before
+the code runs, so strangers can't run up a bill). Call it with the signing
+helper, using your AWS CLI login (`pip install "botocore[crt]"` first):
 
 ```sh
 python infra/aws/call.py $URL /predict '{"tract_id": "17031010100", "departure_time": "08:00"}'

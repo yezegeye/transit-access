@@ -67,6 +67,17 @@ fi
 LAMBDA_ROLE_ARN=$(aws iam get-role --role-name "${NAME}-lambda" --query Role.Arn --output text)
 
 # --- Deploy role for GitHub Actions ------------------------------------------------
+# GitHub's OIDC token names the repository in its `sub` claim. Repositories
+# with immutable subjects use owner and repo IDs (repo:owner@123/name@456),
+# which survive renames; others use the plain name. Trust both forms, for
+# pushes to main only. The prefix comes from GitHub's API when gh is available.
+SUB_PREFIX="repo:${GITHUB_REPO}"
+if command -v gh >/dev/null 2>&1; then
+  SUB_PREFIX=$(gh api "repos/${GITHUB_REPO}/actions/oidc/customization/sub" \
+                 --jq '.sub_claim_prefix // empty' 2>/dev/null || true)
+  SUB_PREFIX=${SUB_PREFIX:-repo:${GITHUB_REPO}}
+fi
+echo "GitHub OIDC subject: ${SUB_PREFIX}:ref:refs/heads/main"
 TRUST=$(cat <<JSON
 {"Version": "2012-10-17",
  "Statement": [{"Effect": "Allow",
@@ -74,7 +85,9 @@ TRUST=$(cat <<JSON
    "Action": "sts:AssumeRoleWithWebIdentity",
    "Condition": {
      "StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-                      "token.actions.githubusercontent.com:sub": "repo:${GITHUB_REPO}:ref:refs/heads/main"}}}]}
+                      "token.actions.githubusercontent.com:sub": [
+                        "${SUB_PREFIX}:ref:refs/heads/main",
+                        "repo:${GITHUB_REPO}:ref:refs/heads/main"]}}}]}
 JSON
 )
 if aws iam get-role --role-name "${NAME}-deploy" >/dev/null 2>&1; then

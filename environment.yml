@@ -17,3 +17,4 @@ dependencies:
       - fastapi
       - uvicorn
       - httpx
+      - botocore[crt]  # infra/aws/call.py
