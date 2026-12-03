@@ -126,6 +126,6 @@ jobs:
         # OIDC role may call it.
         run: |
           pip install botocore
-          python infra/aws/smoke_test.py "${{ steps.deploy.outputs.url }}" "${{ github.sha }}"
+          python infra/aws/check_deploy.py "${{ steps.deploy.outputs.url }}" "${{ github.sha }}"
       - name: Summary
         run: echo "Deployed ${{ github.sha }} to ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"

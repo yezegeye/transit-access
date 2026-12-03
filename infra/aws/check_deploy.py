@@ -2,7 +2,7 @@
 answers with the expected model version, /predict returns a count, and a bad
 tract gets 400. Run by ml.yml after deploying:
 
-    python infra/aws/smoke_test.py URL GIT_SHA
+    python infra/aws/check_deploy.py URL GIT_SHA
 """
 
 from __future__ import annotations
