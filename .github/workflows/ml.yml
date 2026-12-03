@@ -1,0 +1,131 @@
+name: ML
+
+# test -> train (accuracy and fairness gates) -> deploy to AWS Lambda -> smoke test.
+# The Lambda URL is private (AWS_IAM auth): only signed requests from the account get through.
+# Deploys only on pushes to main, and only once the repository variables from
+# infra/aws/setup.sh (AWS_ROLE_ARN, AWS_REGION, LAMBDA_ROLE_ARN) are set.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            ml/requirements.txt
+            service/requirements.txt
+      - name: Install Python dependencies
+        run: pip install -r ml/requirements.txt
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DPython_EXECUTABLE="$(which python)"
+          -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+      - name: Build
+        run: cmake --build build -j
+      - name: C++ tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Python tests (router, analysis, ML, API)
+        run: python -m pytest
+
+  train:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            ml/requirements.txt
+            service/requirements.txt
+      - name: Install Python dependencies
+        run: pip install -r ml/requirements.txt
+      - name: Train and check accuracy and fairness gates
+        # Exits 1 if MAE or the income-quartile MAE ratio is over its threshold.
+        run: python ml/train.py
+      - name: Summary
+        if: always()
+        run: |
+          python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, pathlib
+          p = pathlib.Path("ml/artifacts/model_meta.json")
+          if not p.exists():
+              raise SystemExit
+          m = json.loads(p.read_text())
+          met, base = m["metrics"], m["baseline_metrics"]
+          print(f"### Model {m['version'][:12]} (data {m['data_hash'][:12]})\n")
+          print("| | MAE | R² | tract MAE |\n|---|---|---|---|")
+          for name, x in (("linear baseline", base), (m["model"], met)):
+              print(f"| {name} | {x['mae']:,.0f} | {x['r2']:.3f} | {x['tract_mae']:,.0f} |")
+          print("\n| income quartile | tract MAE | row MAE |\n|---|---|---|")
+          for q, v in met["mae_by_income_quartile"].items():
+              print(f"| {q} | {v['tract_mae']:,.0f} | {v['row_mae']:,.0f} |")
+          g = m["gates"]
+          print(f"\nTract-level quartile MAE ratio {met['quartile_mae_ratio']:.2f} "
+                f"(limit {g['max_quartile_mae_ratio']}); MAE limit {g['max_mae']:,.0f}. "
+                f"Gates {'passed' if g['passed'] else 'FAILED: ' + '; '.join(g['failures'])}.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: ml/artifacts/
+          if-no-files-found: error
+
+  deploy:
+    needs: train
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC: AWS trusts GitHub's token; no access keys stored
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: model
+          path: ml/artifacts/
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/transit-access:${{ github.sha }}
+        run: |
+          # --provenance=false: Lambda rejects multi-manifest (attestation) images.
+          docker build --provenance=false -f service/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+      - id: deploy
+        name: Deploy to Lambda
+        env:
+          IMAGE_URI: ${{ steps.ecr.outputs.registry }}/transit-access:${{ github.sha }}
+          LAMBDA_ROLE_ARN: ${{ vars.LAMBDA_ROLE_ARN }}
+        run: echo "url=$(infra/aws/deploy.sh)" >> "$GITHUB_OUTPUT"
+      - name: Smoke test the live API
+        # The URL only accepts requests signed with AWS credentials; this job's
+        # OIDC role may call it.
+        run: |
+          pip install botocore
+          python infra/aws/smoke_test.py "${{ steps.deploy.outputs.url }}" "${{ github.sha }}"
+      - name: Summary
+        run: echo "Deployed ${{ github.sha }} to ${{ steps.deploy.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"

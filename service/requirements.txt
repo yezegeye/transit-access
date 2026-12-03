@@ -1,0 +1,9 @@
+# Serving dependencies. scikit-learn, numpy and joblib must match the versions
+# the model was trained with (CI trains with ml/requirements.txt, which
+# includes this file), or joblib may fail to load it.
+fastapi==0.165.0
+uvicorn==0.55.0
+scikit-learn==1.9.1
+numpy==2.5.3
+pandas==3.0.6
+joblib==1.6.0

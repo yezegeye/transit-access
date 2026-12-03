@@ -1,0 +1,7 @@
+*
+!service/__init__.py
+!service/app.py
+!service/requirements.txt
+!ml/artifacts/model.joblib
+!ml/artifacts/model_meta.json
+!ml/artifacts/tract_features.csv

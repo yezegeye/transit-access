@@ -1,0 +1,37 @@
+{
+  "input_hash": "4301a50033c44c1b72c67f64a4f320c8263eac116ebee815dc11f9ed74498f06",
+  "inputs": {
+    "cook_tracts.csv": "46beb40401e644e8c6d04d7097eebc196c08a8a298e04dd48bdf875cfd5cb0de",
+    "gtfs/stops.txt": "dee19f9d31a7ce1896d044ef8eda3683bede7309880ef8ef01f46f5021fe4928",
+    "gtfs/stop_times.txt": "4a436b9e11ca814f87153db1477d98ee020f177316395c0ca05a7ffdd516d8d1",
+    "gtfs/trips.txt": "291681a2d47ae2915528a0490115b3e20ed2484c4214ccd789b5343814adc091",
+    "gtfs/calendar.txt": "8303b79748d0d4d9d09594abe4aa057573de3855070c6d439e9e281c3f8f9dfa",
+    "gtfs/calendar_dates.txt": "395c5f58183d6e93e967155eecad96dbc33a38bf5b697137bef95ab4c090db96"
+  },
+  "outputs": {
+    "dataset.parquet": "4735b0e68e41609860c02c15c602befec173e428eddcbb010bf9e1daf989b827",
+    "tract_features.csv": "23b75f00233c1752bbe8dad5d6cb1ef46c65c821f9bb91326bb0e1625c238673"
+  },
+  "rows": 95953,
+  "tracts": 793,
+  "departures": 121,
+  "service_date": "2026-11-18",
+  "features": [
+    "dep_min_after_6am",
+    "dist_loop_km",
+    "stops_400m",
+    "stops_800m",
+    "deps_per_hr_400m",
+    "deps_per_hr_800m",
+    "dist_rail_km",
+    "lat",
+    "lon",
+    "pop_density_km2",
+    "median_income"
+  ],
+  "labels": [
+    "jobs_30",
+    "jobs_45"
+  ],
+  "built_at": "2026-12-03T03:00:03+00:00"
+}
