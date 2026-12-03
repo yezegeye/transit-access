@@ -4,11 +4,14 @@
 #   make results    just the analysis (data, job access, maps, equity, sensitivity)
 #   make web        the website's data file, then serve it at http://localhost:8000
 #   make benchmark  C++ vs. Python timings and the full-workload timing
+#   make dataset    the ML training data (ml/data/), from the router
+#   make train      train the model, check accuracy and fairness gates
+#   make serve      run the prediction API at http://localhost:8080
 
 PYTHON ?= python
 BUILD  ?= build
 
-.PHONY: all build test data results web benchmark clean
+.PHONY: all build test data results web benchmark dataset train serve clean
 
 all: build test results
 
@@ -41,6 +44,15 @@ web:
 benchmark: build
 	$(PYTHON) analysis/benchmark.py
 	$(BUILD)/bench_matrix data/raw/cta/gtfs 20261118 data/processed/cook_tracts.csv 793 0
+
+dataset: build data
+	$(PYTHON) ml/build_dataset.py
+
+train:
+	$(PYTHON) ml/train.py
+
+serve:
+	$(PYTHON) -m uvicorn service.app:app --port 8080
 
 clean:
 	rm -rf $(BUILD) data/processed/*.gpkg data/processed/*.csv data/processed/*.npz

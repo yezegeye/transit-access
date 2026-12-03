@@ -1,0 +1,8 @@
+# Everything CI needs: serving pins plus build, data and test tools.
+-r ../service/requirements.txt
+pyarrow==26.0.1
+pybind11
+pytest
+httpx==0.29.0
+matplotlib
+scipy

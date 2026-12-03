@@ -10,3 +10,10 @@ dependencies:
   - geopandas
   - matplotlib
   - pytest
+  - scikit-learn
+  - pyarrow
+  - pip
+  - pip:
+      - fastapi
+      - uvicorn
+      - httpx

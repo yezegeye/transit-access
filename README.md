@@ -283,6 +283,73 @@ Slower transfers lower everyone's access, but the gap between the highest
 and lowest income quartiles grows: lower-income tracts rely more on trips
 with transfers. The conclusion holds at every setting.
 
+## Prediction API
+
+A model trained on the router's output predicts jobs reachable within 45
+minutes for any Chicago tract and departure minute (7-9 AM), without
+running the router. It is served as a versioned API on AWS Lambda and
+released by [`.github/workflows/ml.yml`](.github/workflows/ml.yml): tests,
+then training with accuracy and fairness gates, then deploy and a smoke test
+against the live URL.
+
+**URL:** not deployed yet (see [Deploying](#deploying)). The URL is
+private: it only answers requests signed with credentials from the AWS
+account (anyone else gets 403 before the code runs, so strangers can't run
+up a bill). Call it with the signing helper, using your AWS CLI login:
+
+```sh
+python infra/aws/call.py $URL /predict '{"tract_id": "17031010100", "departure_time": "08:00"}'
+# 200 {"jobs_45": 584835, "model_version": "<git sha>"}
+python infra/aws/call.py $URL /health   # {"status": "ok", "model_version": ...}
+python infra/aws/call.py $URL /model    # metrics, data hash, features, error by income quartile
+```
+
+Locally, `make serve` runs the same API at http://localhost:8080 with
+plain `curl`.
+
+Unknown tracts and times outside 7:00-9:00 get HTTP 400. Every request is
+logged to stdout (CloudWatch) as one JSON line with inputs, prediction,
+latency and model version.
+
+Cross-validated by tract, the gradient-boosted model has a mean absolute
+error of 83,000 jobs (R² 0.90; linear baseline 167,000, R² 0.76). **It is
+about 1.6 times less accurate for lower-income tracts than for the
+highest-income quartile**; CI blocks any model where that ratio exceeds
+1.75. What it's for, its limits and the full fairness results are in
+[ml/MODEL_CARD.md](ml/MODEL_CARD.md).
+
+```sh
+make dataset   # ml/data/: 793 tracts x 121 departures from the router (~1 min)
+make train     # ml/artifacts/: model.joblib, model_meta.json; exits 1 if a gate fails
+make serve     # http://localhost:8080
+```
+
+`ml/data/` is committed, so CI trains without the 170 MB of raw data;
+`dataset_meta.json` records the hash of every input file.
+
+### Deploying
+
+AWS App Runner, the first choice, [closed to new customers on 30 April
+2026](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html),
+so the image runs on Lambda behind a function URL that requires AWS
+sign-in, through the
+[Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter)
+(the same image also runs anywhere with `docker run -p 8080:8080`).
+GitHub Actions authenticates with OIDC, so no AWS keys are stored.
+
+1. Once, with an AWS admin login (`aws configure`):
+   `AWS_REGION=us-east-2 GITHUB_REPO=yezegeye/transit-access
+   ALERT_EMAIL=you@example.com infra/aws/setup.sh`. It creates the ECR
+   repository, the two IAM roles and a $1/month budget alert, then prints
+   three `gh variable set` commands; run them.
+2. Push to main. The `deploy` job builds and pushes the image, creates or
+   updates the Lambda function, and checks on the live URL that unsigned
+   requests are refused and signed `/health` and `/predict` work. The URL
+   is in the run summary.
+
+Expected cost at portfolio traffic: nothing beyond Lambda's and ECR's free
+allowances (a few cents a month for image storage at most).
+
 ## Layout
 
 - `cpp/` — routing core (static library `router`: `router.*` for GTFS loading
@@ -296,11 +363,19 @@ with transfers. The conclusion holds at every setting.
   `check_trips.py`, `benchmark.py`) and their tests
 - `web/` — the interactive website (`index.html`, plus `data.json` written by
   `analysis/export_web.py`), deployed to GitHub Pages on every push to `main`
+- `ml/` — the access model: `build_dataset.py` (training data from the
+  router), `train.py` (cross-validation, gates, artifact), `MODEL_CARD.md`,
+  tests; `ml/data/` holds the committed dataset and its input hashes
+- `service/` — the FastAPI prediction API, its tests and Dockerfile
+- `infra/aws/` — one-time AWS setup, the Lambda deploy script, the signed-request helper
+  (`call.py`) and the live smoke test
+- `.github/workflows/ml.yml` — CI/CD: tests, training gates, deploy
 - `results/` — figures and result tables (`access.csv`, `equity.csv`,
   `sensitivity.csv`, `benchmark.csv`)
 - `data/fixtures/` — small hand-made GTFS feeds used by the tests
 - `data/raw/` — downloaded GTFS feeds and census files (git-ignored)
 - `data/processed/` — outputs of `analysis/prep_data.py` (git-ignored, rebuilt by the script)
+- `ml/artifacts/` — the trained model (git-ignored; CI trains its own)
 
 ## Usage
 
